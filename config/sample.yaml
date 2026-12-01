@@ -1,0 +1,59 @@
+# Offline sample. Hashing embeddings and the overlap reranker do not download weights.
+# Metrics from this file are a pipeline smoke test, not retrieval quality.
+
+opensearch:
+  host: localhost
+  port: 9200
+  use_ssl: false
+  username: ""
+  password: ""
+  index_prefix: hybrid
+  pipeline_name: hybrid-rrf
+  request_timeout_sec: 60
+  bulk_size: 64
+  number_of_shards: 1
+  number_of_replicas: 0
+  hnsw_m: 16
+  ef_construction: 128
+  sudachi_resources_path: /usr/share/opensearch/config/sudachi
+  sudachi_system_dict: system_core.dic
+
+search:
+  retrieval_depth: 100
+  rerank_depth: 50
+  page_size: 10
+  rank_constant: 60
+  ef_search: 128
+
+embedders:
+  - name: hashing
+    provider: hashing
+    dimension: 64
+    seed: 2026
+    model_id: hashing
+    prompt_style: none
+    device: cpu
+    batch_size: 32
+    max_length: 512
+    normalize: true
+
+reranker:
+  provider: overlap
+  model_id: BAAI/bge-reranker-v2-m3
+  device: cpu
+  batch_size: 8
+  max_length: 512
+
+datasets:
+  - name: sample
+    kind: sample
+    protocol: pooled
+    path: data/sample
+    split: sample
+    lang: null
+    max_queries: null
+    max_docs: null
+    max_scan_passages: null
+    cache_dir: data/cache
+
+results_dir: results

@@ -1,0 +1,10 @@
+{"query_id": "q-ja-modes", "lang": "ja", "text": "Sudachi の分割モード A と C の違い"}
+{"query_id": "q-ja-rrf", "lang": "ja", "text": "BM25 とベクトルを RRF で融合する理由"}
+{"query_id": "q-ja-rerank", "lang": "ja", "text": "再ランキングはハイブリッド検索の上位何件か"}
+{"query_id": "q-ja-models", "lang": "ja", "text": "BGE-M3 と EmbeddingGemma のライセンスと次元"}
+{"query_id": "q-ja-scale", "lang": "ja", "text": "シャード数と RRF の関係"}
+{"query_id": "q-en-rrf", "lang": "en", "text": "default reciprocal rank fusion rank constant"}
+{"query_id": "q-en-analyzer", "lang": "en", "text": "english analyzer stopwords and porter stemmer"}
+{"query_id": "q-en-knn", "lang": "en", "text": "lucene hnsw cosine similarity"}
+{"query_id": "q-en-depth", "lang": "en", "text": "pagination depth for hybrid fusion"}
+{"query_id": "q-en-models", "lang": "en", "text": "EmbeddingGemma context length and float16"}

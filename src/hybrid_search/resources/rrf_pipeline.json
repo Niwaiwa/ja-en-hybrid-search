@@ -1,0 +1,13 @@
+{
+  "description": "Fuse one BM25 clause and one k-NN clause with reciprocal rank fusion. search.rank_constant overwrites combination.rank_constant when the pipeline is installed.",
+  "phase_results_processors": [
+    {
+      "score-ranker-processor": {
+        "combination": {
+          "technique": "rrf",
+          "rank_constant": 60
+        }
+      }
+    }
+  ]
+}
