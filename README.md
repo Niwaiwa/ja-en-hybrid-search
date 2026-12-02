@@ -4,7 +4,7 @@
 
 ## English summary
 
-Local hybrid retrieval for Japanese and English. OpenSearch 3.5.0 analyzes Japanese with the official Sudachi plugin and English with the built-in `english` analyzer. Dense retrieval is a pluggable embedding (`BAAI/bge-m3` or gated `google/embeddinggemma-300m`, plus a hashing embedder so CI never downloads weights). Lexical and vector hits are fused by OpenSearch's `score-ranker-processor` (`technique: rrf`). `BAAI/bge-reranker-v2-m3` reranks the top 50 fused hits in Python. The harness scores BM25, vector, hybrid, and hybrid+rerank with nDCG@10, Recall@10, Recall@100, and latency on a committed sample, on [JQaRA](https://huggingface.co/datasets/hotchpotch/JQaRA), and on a MIRACL `ja`/`en` subsample. Quality numbers below are blank until they are measured. The sample run, when filled in, is a pipeline smoke test and is labeled as such.
+Local hybrid retrieval for Japanese and English. OpenSearch 3.5.0 analyzes Japanese with the official Sudachi plugin and English with the built-in `english` analyzer. Dense retrieval is pluggable (`BAAI/bge-m3`, gated `google/embeddinggemma-300m`, or a hashing embedder so CI never downloads weights). Lexical and vector hits are fused by OpenSearch's `score-ranker-processor` (`technique: rrf`). `BAAI/bge-reranker-v2-m3` reranks the top 50 fused hits in Python. The only numbers in this README are a 22-document smoke test. JQaRA and MIRACL runners ship with the repo and are not reported here.
 
 ## 背景
 
@@ -112,7 +112,6 @@ Kuromoji は OpenSearch に同梱されていて導入は楽だが、分割単�
 | 重み | 公開。gated ではない | **gated**。モデルカードで Gemma の利用条件に同意し、`HF_TOKEN` か `hf auth login` が要る |
 | ライセンス | MIT | Gemma。Hugging Face の `license` は `gemma`。Apache-2.0 ではない |
 | dtype | ライブラリ既定 | **float16 は不可**。float32 か bfloat16。このコードは dtype を float16 に落とさない |
-| 向き | 多言語の密ベクトルとして強い。モデルは大きい | 約 300M でオンデバイス向け。8GB GPU や CPU ではこちらが軽い |
 
 `config/sample.yaml` と `config/quick.yaml` の embedder は `hashing` である。トークンを符号付きにハッシュして L2 正規化するだけで、意味検索ではない。CI とサンプル経路が重みを落とさないための実装である。この経路の数値を BGE や Gemma の品質として読まない。
 
@@ -136,7 +135,7 @@ Kuromoji は OpenSearch に同梱されていて導入は楽だが、分割単�
 - `pooled`（既定）: 選んだ質問の候補を合わせたコーパスを普通に検索する。BM25 とベクトルとハイブリッドを比べるのはこちら。
 - `candidate_pool`: 質問ごとに、その質問へ付いた候補 ID だけでフィルタする。JQaRA の公開手順（dev は約 50 件、test は約 100 件の再ランキング、指標は nDCG@10）に近い。
 
-どちらも公式の全件検索ではない。JQaRA の候補は複数の埋め込み（その中に `BAAI/bge-m3` がある）で掘ったプールなので、BGE-M3 に有利な偏りがある。MIRACL は関連文書をスキャン中に注入し、`max_docs`（目標 10 万）まで無関係文書で埋める。正解文書を必ずコーパスに入れるこの注入方式は、ランダムに切ったコーパスや公式の全件コーパスより Recall も nDCG も高く出やすい。スキャン上限で関連文書が見つからなかったクエリは母集団から外し、インデックスに無い関連文書は qrels からも外す。Recall はそのサブセットの中の話であり、公式の full-corpus MIRACL とは比較できない。`eval` が印刷する dataset note に、落としたクエリ数と走査件数が入る。
+ローダは公式の全件コーパスをそのまま使わない。JQaRA は質問に付いた候補パッセージを束ねる。MIRACL は走査中に正解文書を注入し、`max_docs` まで他のパッセージで埋める。見つからなかったクエリは評価から外し、件数は `eval` の dataset note に出る。
 
 `config/full.yaml` はデータセットあたり最大 10 万文書、クエリは JQaRA 400・MIRACL 各 200。`max_scan_passages: null` は、選んだ関連文書が見つかるまでシャードを読む。初回は言語コーパスのダウンロードが走る（日本語で約 1GB 強、英語はそれより大きい）。`config/quick.yaml` は 20〜30 クエリ、最大 2000 文書、MIRACL の走査は 5 万パッセージで止める。クエリが 0 件になったら `max_scan_passages` を上げる。
 
@@ -203,7 +202,9 @@ OPENSEARCH_JAVA_OPTS="-Xms2g -Xmx2g" docker compose up --build --wait
 docker compose down
 ```
 
-### クイック設定と本評価
+### JQaRA / MIRACL を回すとき
+
+この README には、その実行結果は載せていない。スクリプトと設定だけがある。
 
 ```bash
 pip install -e ".[eval]"          # JQaRA の parquet（pyarrow）
@@ -249,37 +250,9 @@ locust -f locust/locustfile.py --headless --host http://localhost:8000
 
 `LoadTestShape` を使っているので `-u` と `-r` は効かない。
 
-## 評価結果
+## 動作確認
 
-品質比較は未計測である。測っていないセルに数値を置かない。実行後の JSON から、データセット note と一緒に転記する。
-
-| dataset | embedder | method | nDCG@10 | R@10 | R@100 | p50 ms | p95 ms |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| jqara-dev pooled ≤100k | bge-m3 | bm25 | — | — | — | — | — |
-| jqara-dev pooled ≤100k | bge-m3 | vector | — | — | — | — | — |
-| jqara-dev pooled ≤100k | bge-m3 | hybrid | — | — | — | — | — |
-| jqara-dev pooled ≤100k | bge-m3 | hybrid_rerank | — | — | — | — | — |
-| jqara-dev pooled ≤100k | embeddinggemma | vector | — | — | — | — | — |
-| jqara-dev pooled ≤100k | embeddinggemma | hybrid | — | — | — | — | — |
-| jqara-dev pooled ≤100k | embeddinggemma | hybrid_rerank | — | — | — | — | — |
-| miracl-ja subsample ≤100k | bge-m3 | bm25 | — | — | — | — | — |
-| miracl-ja subsample ≤100k | bge-m3 | vector | — | — | — | — | — |
-| miracl-ja subsample ≤100k | bge-m3 | hybrid | — | — | — | — | — |
-| miracl-ja subsample ≤100k | bge-m3 | hybrid_rerank | — | — | — | — | — |
-| miracl-ja subsample ≤100k | embeddinggemma | vector | — | — | — | — | — |
-| miracl-ja subsample ≤100k | embeddinggemma | hybrid | — | — | — | — | — |
-| miracl-ja subsample ≤100k | embeddinggemma | hybrid_rerank | — | — | — | — | — |
-| miracl-en subsample ≤100k | bge-m3 | bm25 | — | — | — | — | — |
-| miracl-en subsample ≤100k | bge-m3 | vector | — | — | — | — | — |
-| miracl-en subsample ≤100k | bge-m3 | hybrid | — | — | — | — | — |
-| miracl-en subsample ≤100k | bge-m3 | hybrid_rerank | — | — | — | — | — |
-| miracl-en subsample ≤100k | embeddinggemma | vector | — | — | — | — | — |
-| miracl-en subsample ≤100k | embeddinggemma | hybrid | — | — | — | — | — |
-| miracl-en subsample ≤100k | embeddinggemma | hybrid_rerank | — | — | — | — | — |
-
-`—` は未計測。BM25 はモデルに依らないので、データセットごとに 1 行だけ置く。JQaRA の候補生成が BGE-M3 を含んでいること、MIRACL が関連文書を注入したサブセットであることを、数値の横に残す。
-
-### サンプル経路の実測
+同梱サンプル 22 文書の smoke である。検索品質の比較ではない。
 
 2026-12-01T16:30:16Z に、この環境（Linux、Docker 上の OpenSearch 3.5.0、analysis-sudachi 3.6.0、SudachiDict core 20260428、シャード 1、ヒープ 1GB、`allow_mmap: false`、Python 3.12、GPU なし）で `make eval CONFIG=config/sample.yaml` を実行した。embedder は hashing（64 次元）、再ランカーは overlap。22 文書、10 クエリ。パイプラインの疎通であり、検索品質ではない。JQaRA や MIRACL の数字ではない。
 
@@ -316,14 +289,18 @@ make test
 
 ## 制限と次の段階
 
-- **100 万文書**。シャードを増やすと BM25 の文書頻度と k-NN の `k`（シャードごと）が変わる。RRF の実験は本番と同じシャード数でやり直す。ヒープ、HNSW の `ef_construction`、バルクサイズ、埋め込みのバッチを別々に見る。1 シャードの 10 万件の数字を 100 万件へ外挿しない。
+- **100 万文書**。シャードを増やすと BM25 の文書頻度と k-NN の `k`（シャードごと）が変わる。ヒープ、HNSW の `ef_construction`、バルクサイズ、埋め込みのバッチを別々に見る。
 - **テナントと ACL**。フィルタは hybrid の各節（`bool.filter` と `knn.filter`）の両方に入れる。インデックスを顧客ごとに割ると、組み込み RRF が使えなくなる。フィルタの付け忘れは情報漏えいに直結するので、検索サービスの入口でテナント ID を必須にする。
-- **RAG**。このリポジトリはランキングで終わる。次は上位 10 件を根拠として生成し、引用の有無と、検索の nDCG が答えの正しさにどこまで効くかを分ける。生成モデルは検索の比較表に混ぜない。
+- **RAG**。このリポジトリはランキングで終わる。次は上位 10 件を根拠として生成し、引用が付くかを分ける。
 - 言語判定は文字種だけである。英語文に漢字が 1 文字あると日本語フィールドへ寄る。
 - 類義語辞書（SudachiDict の `synonyms.txt`）はまだフィルタに繋いでいない。
 - 再ランキングは OpenSearch の外で動く。50 件の本文がアプリへ戻ってからスコアが付く。
 - ローカル Compose は認証なし、レプリカ 0、mmap オフである。
 - EmbeddingGemma は利用条件への同意が必要で、同意していない環境では `full.yaml` のそのモデルだけ落ちる。BGE-M3 は公開されている。
+
+## 今後の予定
+
+JQaRA と MIRACL（ja / en）で、BM25・ベクトル・ハイブリッド・再ランキングを BGE-M3 と EmbeddingGemma について比べる。評価スクリプトは `config/quick.yaml` と `config/full.yaml` に同梱済みで、この README にはその数値はまだ無い。
 
 ## ライセンス
 
