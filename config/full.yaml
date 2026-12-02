@@ -1,0 +1,100 @@
+# Target comparison: about 100k documents per dataset, two embedding models.
+# Requires `pip install -e ".[models,eval]"`, a Hugging Face token that has
+# accepted the Gemma license for google/embeddinggemma-300m, and a larger heap:
+#   OPENSEARCH_JAVA_OPTS="-Xms2g -Xmx2g" docker compose up --build --wait
+# BGE-M3 is public (MIT). EmbeddingGemma is gated. CPU is the default device;
+# set embedders.*.device and reranker.device to cuda when a GPU is visible.
+# max_length 512 is a laptop speed cap. The models themselves allow more
+# (BGE-M3: 8192, EmbeddingGemma: 2048).
+# MIRACL with max_scan_passages null keeps reading shards until the selected
+# relevants are found and the corpus reaches max_docs. That can download the
+# whole language corpus on the first run. Numbers are still a subsample, not
+# official full-corpus MIRACL or official JQaRA nDCG.
+
+opensearch:
+  host: localhost
+  port: 9200
+  use_ssl: false
+  verify_certs: false
+  username: ""
+  password: ""
+  index_prefix: hybrid
+  pipeline_name: hybrid-rrf
+  request_timeout_sec: 180
+  bulk_size: 32
+  number_of_shards: 1
+  number_of_replicas: 0
+  hnsw_m: 16
+  ef_construction: 128
+  sudachi_resources_path: /usr/share/opensearch/config/sudachi
+  sudachi_system_dict: system_core.dic
+
+search:
+  retrieval_depth: 100
+  rerank_depth: 50
+  page_size: 10
+  rank_constant: 60
+  ef_search: 128
+
+embedders:
+  - name: bge-m3
+    provider: sentence_transformers
+    dimension: 1024
+    seed: 0
+    model_id: BAAI/bge-m3
+    prompt_style: none
+    device: auto
+    batch_size: 8
+    max_length: 512
+    normalize: true
+  - name: embeddinggemma
+    provider: sentence_transformers
+    dimension: 768
+    seed: 0
+    model_id: google/embeddinggemma-300m
+    prompt_style: embeddinggemma
+    device: auto
+    batch_size: 8
+    max_length: 512
+    normalize: true
+
+reranker:
+  provider: bge
+  model_id: BAAI/bge-reranker-v2-m3
+  device: auto
+  batch_size: 8
+  max_length: 512
+
+datasets:
+  - name: jqara-dev
+    kind: jqara
+    protocol: pooled
+    path: null
+    split: dev
+    lang: ja
+    max_queries: 400
+    max_docs: 100000
+    max_scan_passages: null
+    cache_dir: data/cache
+  - name: miracl-ja
+    kind: miracl
+    protocol: pooled
+    path: null
+    split: dev
+    lang: ja
+    max_queries: 200
+    max_docs: 100000
+    max_scan_passages: null
+    cache_dir: data/cache
+  - name: miracl-en
+    kind: miracl
+    protocol: pooled
+    path: null
+    split: dev
+    lang: en
+    max_queries: 200
+    max_docs: 100000
+    max_scan_passages: null
+    cache_dir: data/cache
+
+results_dir: results

@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ja-en-hybrid-search"
+version = "0.1.0"
+description = "Japanese/English hybrid search on OpenSearch with Sudachi, k-NN, RRF, and reranking."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "opensearch-py>=2.8.0",
+  "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+models = ["sentence-transformers>=3.2,<7"]
+eval = ["pyarrow>=15"]
+api = ["fastapi>=0.115", "uvicorn>=0.32"]
+load = ["locust>=2.32"]
+dev = ["pytest>=8.3", "ruff>=0.8"]
+
+[project.scripts]
+hybrid-search = "hybrid_search.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+hybrid_search = ["resources/*.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = [
+  "integration: requires a running OpenSearch with the Sudachi plugin",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "locust"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
