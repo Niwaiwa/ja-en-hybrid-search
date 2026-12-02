@@ -91,6 +91,18 @@ def test_configs_match_verified_model_and_dataset_ids() -> None:
     assert all(spec.max_docs is not None and spec.max_docs <= 2000 for spec in quick.datasets)
 
 
+def test_verify_certs_defaults_false_and_env_overrides(monkeypatch) -> None:
+    monkeypatch.delenv("OPENSEARCH_VERIFY_CERTS", raising=False)
+    assert load_config("config/sample.yaml").opensearch.verify_certs is False
+    monkeypatch.setenv("OPENSEARCH_VERIFY_CERTS", "true")
+    assert load_config("config/sample.yaml").opensearch.verify_certs is True
+    monkeypatch.setenv("OPENSEARCH_VERIFY_CERTS", "no")
+    assert load_config("config/full.yaml").opensearch.verify_certs is False
+    monkeypatch.setenv("OPENSEARCH_VERIFY_CERTS", "maybe")
+    with pytest.raises(ValueError, match="OPENSEARCH_VERIFY_CERTS"):
+        load_config("config/sample.yaml")
+
+
 def test_config_rejects_unknown_keys(tmp_path) -> None:
     text = tmp_path / "bad.yaml"
     source = load_config("config/sample.yaml").path.read_text(encoding="utf-8")

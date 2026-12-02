@@ -20,3 +20,23 @@ jobs:
           ruff format --check .
       - name: Unit tests
         run: pytest -m "not integration"
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dev dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Build and start OpenSearch
+        run: docker compose up --build --wait
+      - name: Integration tests
+        env:
+          OPENSEARCH_URL: http://127.0.0.1:9200
+        run: pytest -m integration
+      - name: Stop OpenSearch
+        if: always()
+        run: docker compose down

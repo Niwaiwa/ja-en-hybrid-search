@@ -5,6 +5,7 @@ opensearch:
   host: localhost
   port: 9200
   use_ssl: false
+  verify_certs: false
   username: ""
   password: ""
   index_prefix: hybrid

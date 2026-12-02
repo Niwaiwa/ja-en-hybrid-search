@@ -13,6 +13,8 @@ services:
         OPENSEARCH_VERSION: "3.5.0"
         SUDACHI_PLUGIN_VERSION: "3.6.0"
         SUDACHI_DICT_VERSION: "20260428"
+        SUDACHI_PLUGIN_SHA256: "5ad76f62145c3725614233b97f613c5d2930523ab3f75696cfc37176feea559d"
+        SUDACHI_DICT_SHA256: "40c8ffc095283f07aa06cae922e7b8147bf2919ec8830567b0b3f7a7efa3239f"
     image: hybrid-search-opensearch:3.5.0-sudachi-3.6.0
     container_name: hybrid-search-opensearch
     environment:
@@ -26,7 +28,8 @@ services:
         soft: 65536
         hard: 65536
     ports:
-      - "9200:9200"
+      # Security is disabled in this demo. Publish on loopback only.
+      - "127.0.0.1:9200:9200"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:9200 >/dev/null || exit 1"]
       interval: 5s
@@ -45,4 +48,4 @@ services:
       DISABLE_SECURITY_DASHBOARDS_PLUGIN: "true"
       OPENSEARCH_HOSTS: '["http://opensearch:9200"]'
     ports:
-      - "5601:5601"
+      - "127.0.0.1:5601:5601"

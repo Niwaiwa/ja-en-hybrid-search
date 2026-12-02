@@ -54,7 +54,7 @@ analyze:
 	$(PYTHON) -m hybrid_search analyze --config $(CONFIG) --text "関西国際空港で検索する" --lang ja
 
 serve:
-	$(PYTHON) -m hybrid_search serve --config $(CONFIG) --host 0.0.0.0 --port 8000
+	$(PYTHON) -m hybrid_search serve --config $(CONFIG) --host 127.0.0.1 --port 8000
 
 loadtest:
 	locust -f locust/locustfile.py --headless --host http://localhost:8000

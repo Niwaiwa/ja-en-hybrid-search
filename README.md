@@ -10,7 +10,7 @@ Local hybrid retrieval for Japanese and English. OpenSearch 3.5.0 analyzes Japan
 
 社内の検索は、マニュアル、チケット、仕様、ログの説明文が日本語と英語で混ざる。語の一致だけでは「再ランキングは何件にかけるか」のような言い換えを拾えず、ベクトルだけでは製品名やエラーコードの完全一致を落としやすい。実運用で欲しいのは、語彙検索と密ベクトルを同じインデックスで融合し、その上位だけを交差エンコーダで並べ替える二段構成である。
 
-著者はログ基盤で Elasticsearch を運用した経験がある。クエリ DSL、アナライザ、シャードが順位に与える影響は、その運用で身につけた感覚である。このリポジトリが OpenSearch を選ぶのは、その DSL とクラスタの考え方を持ち込め、かつライセンスが Apache-2.0 で、k-NN と検索パイプラインが本体に入っているからである。特定の勤務先の構成は書いていない。
+このリポジトリは、知っている検索の技術を個人の実験として形にしたものである。OpenSearch を選んだのは、クエリ DSL とクラスタの考え方が Elasticsearch 系と揃っていて、ライセンスが Apache-2.0 であり、k-NN と検索パイプラインが本体に入っているからである。
 
 生成はしない。検索結果の並びまでを対象にし、RAG に渡す前段として読めるようにしてある。
 
@@ -52,7 +52,7 @@ flowchart LR
 | `embedding` | `knn_vector`。Lucene HNSW、`cosinesimil`。次元はモデル設定と一致させる |
 | `title`, `text`, `lang` | 表示と再ランキング用。BM25 の対象にはしない。タイトルは解析フィールドへ連結して入れる |
 
-`_source` からは `embedding` と解析用フィールドを外し、返却サイズを抑える。シャード数の既定は 1。BM25 の文書頻度と k-NN の `k` はシャード単位で効くため、シャードを増やすと RRF の順位が変わる。手元の再現では 1 シャードに固定する。
+`_source` からは `embedding` と解析用フィールド `text_ja` / `text_en` を外し、検索応答を小さくしている。除外した値は `_source` に残らないので、`_reindex` や部分更新では元のベクトルと解析用テキストを復元できない。表示用の `title` と `text` は残る。インデックスを作り直すときは、元データから埋め込みと解析フィールドを計算し直す。シャード数の既定は 1。BM25 の文書頻度と k-NN の `k` はシャード単位で効くため、シャードを増やすと RRF の順位が変わる。手元の再現では 1 シャードに固定する。
 
 ## 技術選定
 
@@ -116,7 +116,7 @@ Kuromoji は OpenSearch に同梱されていて導入は楽だが、分割単�
 
 `config/sample.yaml` と `config/quick.yaml` の embedder は `hashing` である。トークンを符号付きにハッシュして L2 正規化するだけで、意味検索ではない。CI とサンプル経路が重みを落とさないための実装である。この経路の数値を BGE や Gemma の品質として読まない。
 
-再ランカーは `BAAI/bge-reranker-v2-m3`（Apache-2.0、公開、多言語の交差エンコーダ）。スコアはロジットで、RRF のスコアと桁を比較しない。サンプル設定の `overlap` はクエリ語の重なりで並べ替える代替品で、交差エンコーダの品質ではない。
+再ランカーは `BAAI/bge-reranker-v2-m3`（Apache-2.0、公開、多言語の交差エンコーダ）。スコアは CrossEncoder の出力（既定は sigmoid 後、0〜1）で、RRF のスコアと桁を比較しない。サンプル設定の `overlap` はクエリ語の重なりで並べ替える代替品で、交差エンコーダの品質ではない。
 
 デバイスは `auto` にすると CUDA が見えれば CUDA、なければ CPU。8GB GPU を想定し、見えない環境では CPU のまま動く。
 
@@ -124,7 +124,7 @@ Kuromoji は OpenSearch に同梱されていて導入は楽だが、分割単�
 
 | データ | ID | このリポジトリでの使い方 | ライセンス |
 | --- | --- | --- | --- |
-| 同梱サンプル | `data/sample` | 22 文書、10 クエリ。インデックスと評価の疎通 | このリポジトリの MIT。文章は著者作成で、Wikipedia からのコピーではない |
+| 同梱サンプル | `data/sample` | 22 文書、10 クエリ。インデックスと評価の疎通 | このリポジトリの MIT。文章はこのリポジトリのために書いたもので、Wikipedia からのコピーではない |
 | JQaRA | `hotchpotch/JQaRA` | `dev` / `test` / `unused` の parquet。質問は JAQKET、パッセージは日本語 Wikipedia の約 400 字チャンク | 質問と回答は CC-BY-SA-4.0。`title` と `text` は Wikipedia の CC BY-SA 4.0 または GFDL。gated ではない |
 | MIRACL topics/qrels | `miracl/miracl` | `dev` のみ。ファイル名は `topics.miracl-v1.0-{ja,en}-dev.tsv` と `qrels.miracl-v1.0-{ja,en}-dev.tsv` | 論文は注釈を Apache-2.0 としている。データセットカードも apache-2.0 |
 | MIRACL コーパス | `miracl/miracl-corpus` | `miracl-corpus-v1.0-ja` と `miracl-corpus-v1.0-en` の `docs-*.jsonl.gz` | カードは apache-2.0。中身は Wikipedia 由来なので、本文の利用は CC BY-SA 側の条件も見る |
@@ -136,7 +136,7 @@ Kuromoji は OpenSearch に同梱されていて導入は楽だが、分割単�
 - `pooled`（既定）: 選んだ質問の候補を合わせたコーパスを普通に検索する。BM25 とベクトルとハイブリッドを比べるのはこちら。
 - `candidate_pool`: 質問ごとに、その質問へ付いた候補 ID だけでフィルタする。JQaRA の公開手順（dev は約 50 件、test は約 100 件の再ランキング、指標は nDCG@10）に近い。
 
-どちらも公式の全件検索ではない。JQaRA の候補は複数の埋め込み（その中に `BAAI/bge-m3` がある）で掘ったプールなので、BGE-M3 に有利な偏りがある。MIRACL は関連文書をスキャン中に注入し、`max_docs`（目標 10 万）まで無関係文書で埋める。スキャン上限で関連文書が見つからなかったクエリは母集団から外し、インデックスに無い関連文書は qrels からも外す。Recall はそのサブセットの中の話であり、公式の full-corpus MIRACL とは比較できない。`eval` が印刷する dataset note に、落としたクエリ数と走査件数が入る。
+どちらも公式の全件検索ではない。JQaRA の候補は複数の埋め込み（その中に `BAAI/bge-m3` がある）で掘ったプールなので、BGE-M3 に有利な偏りがある。MIRACL は関連文書をスキャン中に注入し、`max_docs`（目標 10 万）まで無関係文書で埋める。正解文書を必ずコーパスに入れるこの注入方式は、ランダムに切ったコーパスや公式の全件コーパスより Recall も nDCG も高く出やすい。スキャン上限で関連文書が見つからなかったクエリは母集団から外し、インデックスに無い関連文書は qrels からも外す。Recall はそのサブセットの中の話であり、公式の full-corpus MIRACL とは比較できない。`eval` が印刷する dataset note に、落としたクエリ数と走査件数が入る。
 
 `config/full.yaml` はデータセットあたり最大 10 万文書、クエリは JQaRA 400・MIRACL 各 200。`max_scan_passages: null` は、選んだ関連文書が見つかるまでシャードを読む。初回は言語コーパスのダウンロードが走る（日本語で約 1GB 強、英語はそれより大きい）。`config/quick.yaml` は 20〜30 クエリ、最大 2000 文書、MIRACL の走査は 5 万パッセージで止める。クエリが 0 件になったら `max_scan_passages` を上げる。
 
@@ -168,7 +168,7 @@ tests/                   モデルを落とさない単体テスト
 
 ## セットアップとサンプル評価
 
-リポジトリのルートで実行する。
+リポジトリのルートで実行する。Compose はセキュリティプラグインを切った HTTP を `127.0.0.1:9200` だけに出す。Dashboards を有効にしたときは `127.0.0.1:5601` だけである。`opensearch.verify_certs` の既定は `false` で、このローカル HTTP 向けである。HTTPS でサーバ証明書を検証するときは `true` にする。環境変数 `OPENSEARCH_VERIFY_CERTS`（`true` または `false`）があれば YAML より優先する。`false` のあいだクライアントは証明書を検証しない。
 
 ```bash
 python3 -m venv .venv
@@ -239,7 +239,7 @@ pip install -e ".[api,load]"
 python -m hybrid_search serve --config config/sample.yaml --port 8000
 ```
 
-`GET /health` と `POST /search`。ボディは `{"query": "...", "mode": "hybrid", "lang": "auto", "size": 10}`。`mode` は `bm25`、`vector`、`hybrid`、`hybrid_rerank`。
+既定の待ち受けは `127.0.0.1:8000` である。`GET /health` と `POST /search`。ボディは `{"query": "...", "mode": "hybrid", "lang": "auto", "size": 10}`。`mode` は `bm25`、`vector`、`hybrid`、`hybrid_rerank`。
 
 別ターミナルで Locust。ユーザ数は 5 → 15 → 30 と 120 秒で上がり、失敗率とレイテンシのパーセンタイルは Locust が集計する。
 
@@ -302,7 +302,7 @@ make lint
 make test
 ```
 
-`make test` は `pytest -m "not integration"`。OpenSearch へ繋ぐテストは `OPENSEARCH_URL=http://localhost:9200 pytest -m integration`。GitHub Actions は ruff と単体テストだけで、イメージのビルドもモデルのダウンロードもしない。
+`make test` は `pytest -m "not integration"`。OpenSearch へ繋ぐテストは `OPENSEARCH_URL=http://127.0.0.1:9200 pytest -m integration`。GitHub Actions は ruff と単体テストに加え、イメージをビルドして OpenSearch を起動し、Sudachi・RRF パイプライン・k-NN マッピングを統合テストで確認する。モデルの重みは CI でも落とさない。
 
 単体テストが守っていること:
 
@@ -327,4 +327,4 @@ make test
 
 ## ライセンス
 
-このリポジトリのコードは MIT（`LICENSE`）。モデルとデータのライセンスは上記の表に従い、この MIT には含まれない。EmbeddingGemma は Gemma の利用条件、JQaRA と Wikipedia 由来の本文は CC BY-SA 4.0（Wikipedia 本文は GFDL とのデュアルライセンスの場合がある）、BGE-M3 は MIT、`bge-reranker-v2-m3` は Apache-2.0、OpenSearch は Apache-2.0、analysis-sudachi はプラグインリポジトリのライセンスに従う。
+このリポジトリのコードは MIT（`LICENSE`、Copyright 2026 Niwaiwa）。モデルとデータのライセンスは上記の表に従い、この MIT には含まれない。EmbeddingGemma は Gemma の利用条件、JQaRA と Wikipedia 由来の本文は CC BY-SA 4.0（Wikipedia 本文は GFDL とのデュアルライセンスの場合がある）、BGE-M3 は MIT、`bge-reranker-v2-m3` は Apache-2.0、OpenSearch は Apache-2.0 である。analysis-sudachi 3.6.0 は Apache-2.0。SudachiDict core 20260428 の配布物は Apache-2.0（Works Applications）で、同梱の `LEGAL` にある通り語彙の一部は UniDic（UniDic Consortium）と NEologd（はてなキーワード、日本郵便の郵便番号データなどを含む）に由来する。

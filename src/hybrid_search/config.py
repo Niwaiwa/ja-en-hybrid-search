@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -39,6 +40,7 @@ class OpenSearchConfig:
     host: str
     port: int
     use_ssl: bool
+    verify_certs: bool
     username: str
     password: str
     index_prefix: str
@@ -125,13 +127,31 @@ def load_config(path: str | Path) -> AppConfig:
     return AppConfig(
         path=config_path,
         repo_root=repo_root,
-        opensearch=_load_opensearch(_expect_mapping(data["opensearch"], "opensearch")),
+        opensearch=_apply_verify_certs_override(
+            _load_opensearch(_expect_mapping(data["opensearch"], "opensearch"))
+        ),
         search=_load_search(_expect_mapping(data["search"], "search")),
         embedders=_load_embedders(data["embedders"]),
         reranker=_load_reranker(_expect_mapping(data["reranker"], "reranker")),
         datasets=_load_datasets(data["datasets"], repo_root),
         results_dir=results_dir,
     )
+
+
+def _apply_verify_certs_override(config: OpenSearchConfig) -> OpenSearchConfig:
+    raw = os.environ.get("OPENSEARCH_VERIFY_CERTS")
+    if raw is None or raw.strip() == "":
+        return config
+    return replace(config, verify_certs=_parse_bool(raw, "OPENSEARCH_VERIFY_CERTS"))
+
+
+def _parse_bool(value: str, where: str) -> bool:
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{where} must be true or false, got {value!r}")
 
 
 def _resolve(repo_root: Path, value: str) -> Path:
@@ -148,6 +168,7 @@ def _load_opensearch(data: dict[str, Any]) -> OpenSearchConfig:
             "host",
             "port",
             "use_ssl",
+            "verify_certs",
             "username",
             "password",
             "index_prefix",
@@ -167,6 +188,7 @@ def _load_opensearch(data: dict[str, Any]) -> OpenSearchConfig:
         host=str(data["host"]),
         port=int(data["port"]),
         use_ssl=bool(data["use_ssl"]),
+        verify_certs=bool(data["verify_certs"]),
         username=str(data["username"]),
         password=str(data["password"]),
         index_prefix=str(data["index_prefix"]),

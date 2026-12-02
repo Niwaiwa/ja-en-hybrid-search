@@ -14,14 +14,20 @@ ARG SUDACHI_PLUGIN_VERSION=3.6.0
 # (bundled in analysis-sudachi 3.6.0) rejects as an invalid dictionary.
 # 20260428 is the newest core zip whose header is still system-dict version 2.
 ARG SUDACHI_DICT_VERSION=20260428
+ARG SUDACHI_PLUGIN_SHA256=5ad76f62145c3725614233b97f613c5d2930523ab3f75696cfc37176feea559d
+ARG SUDACHI_DICT_SHA256=40c8ffc095283f07aa06cae922e7b8147bf2919ec8830567b0b3f7a7efa3239f
 
 USER opensearch
-RUN bin/opensearch-plugin install --batch \
-    "https://github.com/WorksApplications/elasticsearch-sudachi/releases/download/v${SUDACHI_PLUGIN_VERSION}/opensearch-${OPENSEARCH_VERSION}-analysis-sudachi-${SUDACHI_PLUGIN_VERSION}.zip"
+RUN curl -fsSL -o /tmp/analysis-sudachi.zip \
+      "https://github.com/WorksApplications/elasticsearch-sudachi/releases/download/v${SUDACHI_PLUGIN_VERSION}/opensearch-${OPENSEARCH_VERSION}-analysis-sudachi-${SUDACHI_PLUGIN_VERSION}.zip" \
+    && echo "${SUDACHI_PLUGIN_SHA256}  /tmp/analysis-sudachi.zip" | sha256sum -c - \
+    && bin/opensearch-plugin install --batch file:///tmp/analysis-sudachi.zip \
+    && rm -f /tmp/analysis-sudachi.zip
 
 USER root
 RUN curl -fsSL -o /tmp/sudachi-dict.zip \
       "https://github.com/WorksApplications/SudachiDict/releases/download/v${SUDACHI_DICT_VERSION}/sudachi-dictionary-${SUDACHI_DICT_VERSION}-core.zip" \
+    && echo "${SUDACHI_DICT_SHA256}  /tmp/sudachi-dict.zip" | sha256sum -c - \
     && mkdir -p /usr/share/opensearch/config/sudachi /tmp/sudachi-dict \
     && (cd /tmp/sudachi-dict && jar xf /tmp/sudachi-dict.zip) \
     && cp "/tmp/sudachi-dict/sudachi-dictionary-${SUDACHI_DICT_VERSION}/system_core.dic" \

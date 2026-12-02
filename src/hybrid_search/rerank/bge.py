@@ -7,8 +7,9 @@ from hybrid_search.types import SearchHit
 class BgeReranker:
     """Cross-encoder rerank over the head of an already fused list.
 
-    `BAAI/bge-reranker-v2-m3` returns a logit. Sort order matches a sigmoid of
-    that logit, so the raw value is kept. These scores are not on the RRF scale.
+    Scores are the CrossEncoder output. With num_labels=1, sentence-transformers
+    applies a sigmoid by default, so the value is in 0..1 rather than a raw logit.
+    These scores are not on the RRF scale.
     """
 
     provider = "bge"

@@ -17,8 +17,8 @@ class OpenSearchBackend:
             hosts=[{"host": config.host, "port": config.port}],
             http_auth=auth,
             use_ssl=config.use_ssl,
-            verify_certs=False,
-            ssl_show_warn=False,
+            verify_certs=config.verify_certs,
+            ssl_show_warn=not config.verify_certs,
             timeout=config.request_timeout_sec,
         )
 

@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> None:
 
     serve_parser = sub.add_parser("serve", help="HTTP search API")
     _add_config(serve_parser)
-    serve_parser.add_argument("--host", default="0.0.0.0")
+    serve_parser.add_argument("--host", default="127.0.0.1")
     serve_parser.add_argument("--port", type=int, default=8000)
     serve_parser.add_argument("--embedder", default=None)
     serve_parser.add_argument("--dataset", default=None)
